@@ -1,0 +1,91 @@
+name: Release
+
+# Manuell über "Run workflow" starten und major/minor/patch wählen.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version anheben um'
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+
+# Für das Erstellen von Tag + Release.
+permissions:
+  contents: write
+
+# Verhindert parallele Releases (sonst Tag-Kollisionen).
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout (mit Historie + Tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Nächste Version aus letztem Tag bestimmen
+        id: version
+        shell: bash
+        run: |
+          git fetch --tags --force
+          latest=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          if [ -z "$latest" ]; then
+            major=0; minor=0; patch=0
+            echo "Kein vorhandenes Tag – starte bei 0.0.0"
+          else
+            echo "Letztes Tag: $latest"
+            v=${latest#v}
+            IFS='.' read -r major minor patch <<< "$v"
+          fi
+
+          case "${{ inputs.bump }}" in
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            patch) patch=$((patch + 1)) ;;
+          esac
+
+          version="$major.$minor.$patch"
+          echo "version=$version"   >> "$GITHUB_OUTPUT"
+          echo "tag=v$version"      >> "$GITHUB_OUTPUT"
+          echo "Neue Version: $version (Tag v$version)"
+
+      - name: .NET SDK einrichten
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Veröffentlichen (self-contained Single-File)
+        shell: bash
+        run: |
+          dotnet publish workaholic.csproj \
+            -c Release \
+            -r win-x64 \
+            --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:EnableCompressionInSingleFile=true \
+            -p:Version=${{ steps.version.outputs.version }} \
+            -o publish
+
+      - name: Exe mit Version benennen
+        shell: bash
+        run: mv "publish/workaholic.exe" "workaholic-${{ steps.version.outputs.tag }}.exe"
+
+      - name: GitHub-Release erstellen (Tag + Exe)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "workaholic-${{ steps.version.outputs.tag }}.exe" \
+            --title "${{ steps.version.outputs.tag }}" \
+            --generate-notes \
+            --latest

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Workaholic</RootNamespace>
+    <AssemblyName>workaholic</AssemblyName>
+    <ApplicationIcon>Assets\workaholic.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- workaholic.ico = Exe-Icon (oben) + farbiges Tray-Icon (aktiv);
+         workaholic-paused.ico = ausgegrautes Tray-Icon (pausiert). Beide eingebettet. -->
+    <EmbeddedResource Include="Assets\*.ico" />
+  </ItemGroup>
+
+</Project>
